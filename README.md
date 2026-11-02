@@ -14,7 +14,7 @@ The application queries the NTRS pubsearch server for a list of downloadable art
 
 ### Parsing/Chunking
 
-The application iterates through each downloaded PDF, and uses PyMuPDF4LLM to extract the text into fixed size chunks, where each chunk represents a page.
+The application iterates through each downloaded PDF, and uses PyMuPDF4LLM to extract the text into fixed size chunks, where each chunk represents a page. Currently there is no overlapping chunking, implementation is planned for later.
 
 ### Embedding
 
@@ -55,7 +55,7 @@ Recall@K results for a limited dataset of 11 PDFs with the subject code 'Space C
 | What is a Luby transform | 20230007643-3, 20230007643-4 | 0.5 | 0.5 | 1.0 |
 | What is the best performing centrality measure of node clusters | 20240014692-1 | 1.0 | 1.0 | 1.0 |
 | Where is the DSS-25 station located | 20230010185-5, 20230010185-10 |  0.5 | 0.5 | 0.5 |
-| What is the role of polyvinyl alcohol in Bi electroplating | 20260002377-1, 20260002377-2, 20260002377-4 | 0.5 | 1.0 | 1.0 |
+| What is the role of polyvinyl alcohol in Bi electroplating | 20260002377-1, 20260002377-2, 20260002377-4 | 0.33 | 1.0 | 1.0 |
 
 # Current Status
 
