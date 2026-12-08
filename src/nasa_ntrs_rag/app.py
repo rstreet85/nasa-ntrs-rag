@@ -135,7 +135,8 @@ def get_metadata(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
                     logger.error('Article ID in metadata cannot be converted to integer. Value = %r', pub['id'])
                     continue
 
-                filename = entry_pdf_url.split('/')[-1]
+                #filename = entry_pdf_url.split('/')[-1]
+                filename = f"{article_id}.pdf"
                 if not filename:
                     logger.error('Article metadata has empty PDF filename')
                     continue
@@ -212,7 +213,7 @@ def download_pdf(client: httpx.Client, cursor: sqlite3.Cursor, article_id: int, 
     logger.info('Downloading file ID: %i', article_id)
 
     try:
-        response = client.get(f"{NTRS_URL}{url}")
+        response = client.get(f"{NTRS_URL}{url}", follow_redirects=True)
         response.raise_for_status()
 
         download_filepath = DOWNLOAD_PATH / filename
