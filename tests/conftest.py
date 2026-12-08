@@ -8,7 +8,7 @@ import bm25s
 
 
 def create_database(conn: sqlite3.Connection) -> None:
-    '''Create a blank database for document metadata'''
+    """Create a blank database for document metadata"""
     cursor = conn.cursor()
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS articles_status (
@@ -44,7 +44,7 @@ def test_queries() -> list:
 #TODO: Replace this with a factory that returns variations of the expected response
 @pytest.fixture
 def mock_metadata_response():
-    '''Fixture to return the expected JSON response. NOTE: This will be replaced by a fixture factory'''
+    """Fixture to return the expected JSON response. NOTE: This will be replaced by a fixture factory"""
     # Reading saved response body JSON from file
     response_path = Path(__file__).parent / 'fixtures' / 'ntrs_metadata_response.json'
     response_json = None
@@ -67,7 +67,7 @@ def mock_metadata_response():
 
 @pytest.fixture
 def mock_database():
-    '''Fixture for in-memory database for article download status'''
+    """Fixture for in-memory database for article download status"""
     mock_conn = sqlite3.connect(':memory:')
     create_database(mock_conn)
     cursor = mock_conn.cursor()

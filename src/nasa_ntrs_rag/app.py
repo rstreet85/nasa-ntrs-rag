@@ -45,7 +45,7 @@ K = 3
 logger = logging.getLogger(__name__)
 
 class Chunk(TypedDict):
-    '''Class to use a TypedDict to store chunk data.'''
+    """Class to use a TypedDict to store chunk data."""
     chunk_id: str
     document_id: int
     page_number: int
@@ -55,7 +55,7 @@ class Chunk(TypedDict):
 
 
 def init_download_db() -> None:
-    '''Initialize the article database.'''
+    """Initialize the article database."""
     with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
         with conn:
             cursor = conn.cursor()
@@ -64,7 +64,7 @@ def init_download_db() -> None:
 
 
 def get_metadata(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
-    '''Search all articles that match requested category code and have PDF downloads. Save IDs in db.'''
+    """Search all articles that match requested category code and have PDF downloads. Save IDs in db."""
     insert_count = 0
     skip_count = 0
     try:
@@ -135,7 +135,6 @@ def get_metadata(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
                     logger.error('Article ID in metadata cannot be converted to integer. Value = %r', pub['id'])
                     continue
 
-                #filename = entry_pdf_url.split('/')[-1]
                 filename = f"{article_id}.pdf"
                 if not filename:
                     logger.error('Article metadata has empty PDF filename')
@@ -189,7 +188,7 @@ def get_metadata(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
 
 
 def download_files(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
-    '''Read list of all files undownloaded files and download them.'''
+    """Read list of all files undownloaded files and download them."""
     logger.info('Beginning file downloads')
     cursor.execute('SELECT id, status, url, filename, title FROM articles_status WHERE status != ?',
                 ('downloaded',))
@@ -209,7 +208,7 @@ def download_files(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
 
 
 def download_pdf(client: httpx.Client, cursor: sqlite3.Cursor, article_id: int, url: str, filename: str) -> bool:
-    '''Take article ID, url, and filename and download the PDF, update the status in the database.'''
+    """Take article ID, url, and filename and download the PDF, update the status in the database."""
     logger.info('Downloading file ID: %i', article_id)
 
     try:
@@ -240,7 +239,7 @@ def download_pdf(client: httpx.Client, cursor: sqlite3.Cursor, article_id: int, 
 
 
 def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
-    '''Create list of downloaded PDFs from the database, extract text from each.'''
+    """Create list of downloaded PDFs from the database, extract text from each."""
     # Add extraction metrics here to track performance
     combined_chunks: list[Chunk] = []
     attempted_doc_count = 0
@@ -347,7 +346,7 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
 
 
 def build_index(chunks: list[Chunk]) -> bm25s.BM25:
-    '''Build the BM25 index from extracted chunks'''
+    """Build the BM25 index from extracted chunks."""
     
     # Remove chunks with empty text
     raw_chunk_count = len(chunks)
@@ -370,7 +369,7 @@ def build_index(chunks: list[Chunk]) -> bm25s.BM25:
 
 
 def doc_search_lexical(retriever: bm25s.BM25, query: str, k: int) -> tuple[np.ndarray, np.ndarray]:
-    '''Accept the BM25 index, chunks, query, and k. Return seach results'''
+    """Accept the BM25 index, chunks, query, and k. Return seach results"""
     logger.info('Searching combined text')
     tokenized_query = bm25s.tokenize(query, stopwords='english')
 
