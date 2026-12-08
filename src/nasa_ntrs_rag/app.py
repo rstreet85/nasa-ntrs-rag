@@ -9,7 +9,6 @@ import bm25s
 import httpx
 import numpy as np
 import pymupdf
-import pymupdf.layout
 import pymupdf4llm
 
 LOG_FILENAME = Path('test.log')

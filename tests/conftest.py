@@ -8,6 +8,7 @@ import bm25s
 
 
 def create_database(conn: sqlite3.Connection) -> None:
+    '''Create a blank database for document metadata'''
     cursor = conn.cursor()
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS articles_status (
@@ -19,7 +20,6 @@ def create_database(conn: sqlite3.Connection) -> None:
         );
     '''
     )
-
     return
 
 
@@ -48,7 +48,6 @@ def mock_metadata_response():
     # Reading saved response body JSON from file
     response_path = Path(__file__).parent / 'fixtures' / 'ntrs_metadata_response.json'
     response_json = None
-
     with open(response_path, 'r', encoding='utf-8') as file:
         response_json = json.load(file)
 
