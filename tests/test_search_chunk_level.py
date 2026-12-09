@@ -20,7 +20,9 @@ TEST_QUERIES = [
 
 
 @pytest.mark.parametrize("query, chunk_ids", TEST_QUERIES)
-def test_lexical_search_k1(test_index, query, chunk_id):
+def test_lexical_search_k1(test_index, query, chunk_ids):
     results, scores = doc_search_lexical(test_index, query, k=1)
-    # assert chunk_id == results[0]
+    for i in range(results.shape[1]):
+        result_chunk = results[0, i]
+        assert result_chunk["chunk_id"] == chunk_ids[i]
     pass
