@@ -63,160 +63,137 @@ def init_download_db() -> None:
             logger.info("Downloads database initialized")
 
 
-def get_metadata(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
-    """Search all articles that match requested category code and have PDF downloads. Save IDs in db."""
-    insert_count = 0
-    skip_count = 0
+def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
+    """Pulls and parses the metadata to build list of publications to download"""
+    logger.info("Beginning file downloads")
+    pub_list = fetch_metadata(client)
+    rows = [row for pub in pub_list if (row := parse_publication(pub))]
+
+    with conn:
+        cursor = conn.executemany(
+            '''
+            INSERT INTO articles_status (id, status, url, filename, title)
+            VALUES (?, 'pending', ?, ?, ?)
+            ON CONFLICT(id) DO NOTHING
+            ''',
+            rows)
+    
+    logger.info(
+        "Inserted %i files for download. Skipped %i files",
+        cursor.rowcount,
+        len(rows) - cursor.rowcount,
+    )
+
+
+def fetch_metadata(client: httpx.Client) -> None:
+    """Pull the metadata for all publications matching the subject matter from the NTRS endpoint"""
     try:
         response = client.post(NTRS_PUBSEARCH_URL, json=METADATA_REQ_PARAMS)
         response.raise_for_status()
-
+    
         # Validate JSON from NTRS metadata service here
         try:
             metadata_payload = response.json()
         except ValueError as exc:
             raise RuntimeError("Metadata request failed - Invalid JSON: ") from exc
-
+    
         if not isinstance(metadata_payload, dict):
             raise RuntimeError("Metadata request is not JSON")
-
+    
         if "results" not in metadata_payload or not isinstance(
             metadata_payload.get("results"), list
         ):
             raise RuntimeError("Metadata response is missing valid results list")
-
+    
         # Parse results if valid JSON is received
         pub_list = metadata_payload["results"]
         logger.info("Metadata response received, %i articles found", len(pub_list))
-
-        for pub in pub_list:
-            # Validate document general metadata
-            if not isinstance(pub, dict):
-                logger.error("Document metadata is not in valid JSON format")
-                continue
-
-            # Confirm that article has downloads and that download list is not empty
-            if "downloadsAvailable" not in pub or "downloads" not in pub:
-                logger.error("Document metadata missing download information")
-                continue
-
-            if pub["downloadsAvailable"]:
-                article_id, filename, title = None, None, None
-
-                # Check for empty list after checking if the service indicates downloads are available
-                download_list = pub.get("downloads")
-                if not isinstance(download_list, list) or not download_list:
-                    logger.error("Document download metadata is not in expected format")
-                    continue
-
-                # Check the format of the downloads and hyperlinks lists
-                first_entry = download_list[0]
-                if not isinstance(first_entry, dict):
-                    logger.error("Article downloads list has unrecognized format")
-                    continue
-
-                entry_links = first_entry.get("links")
-                if not isinstance(entry_links, dict):
-                    logger.error("Article links list has unrecognized format")
-                    continue
-
-                # TODO: Validate that the document JSON object really has a parseable string value
-                entry_pdf_url = entry_links.get("pdf")
-                if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip():
-                    logger.error("Article PDF URL has unrecognized format")
-                    continue
-
-                # Check that article has all relevant fields.
-                try:
-                    article_id = int(pub["id"])
-                except KeyError:
-                    logger.error("Article metadata missing field article_id")
-                    continue
-                except ValueError, TypeError:
-                    logger.error(
-                        "Article ID in metadata cannot be converted to integer. Value = %r",
-                        pub["id"],
-                    )
-                    continue
-
-                filename = f"{article_id}.pdf"
-                if not filename:
-                    logger.error("Article metadata has empty PDF filename")
-                    continue
-
-                title = pub.get("title")
-                if not isinstance(title, str) or not title.strip():
-                    logger.error("Article title missing text")
-                    continue
-
-                # Add required document fields to the status table
-                if article_id and entry_pdf_url and filename and title:
-                    try:
-                        cursor.execute(
-                            """
-                            INSERT INTO articles_status (
-                                id,
-                                status,
-                                url,
-                                filename,
-                                title
-                            )
-                            VALUES (?, ?, ?, ?, ?)
-                            ON CONFLICT(id) DO NOTHING;""",
-                            (article_id, "pending", entry_pdf_url, filename, title),
-                        )
-
-                        if cursor.rowcount == 1:
-                            insert_count += 1
-                            logger.info("Updated metadata for document ID: %i", article_id)
-                        elif cursor.rowcount == 0:
-                            skip_count += 1
-                            logger.info("Skipped updating metadata for document ID: %i", article_id)
-
-                    except sqlite3.Error:
-                        logger.exception(
-                            "Unexpected failure to update metadata for document ID: %i", article_id
-                        )
-                        raise
-
-                else:
-                    logger.error("Invalid values for article metadata. Article skipped")
-
-        logger.info(
-            "Found %i files available for download. Updated download status for %i files, %i files not updated",
-            insert_count + skip_count,
-            insert_count,
-            skip_count,
-        )
+        return pub_list
+    
     except httpx.HTTPStatusError as exc:
         logger.exception(
             "Error status %s received when requesting metadata", exc.response.status_code
         )
-        raise
-    except httpx.RequestError:
-        logger.exception("Request error for metadata")
-        raise
-    except httpx.HTTPError:
-        logger.exception("Unexpected HTTP error")
-        raise
+        return None
 
 
-def download_files(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
+def parse_publication(pub: dict) -> tuple:
+    """Parse the fields for a publication"""
+    if not isinstance(pub, dict):
+        logger.error("Document metadata is not in valid JSON format")
+    
+    # Confirm that article has downloads and that download list is not empty
+    if "downloadsAvailable" not in pub or "downloads" not in pub:
+        logger.error("Document metadata missing download information")
+    
+    if pub["downloadsAvailable"]:
+        article_id, filename, title = None, None, None
+
+        # Check that article has all relevant fields.
+        try:
+            article_id = int(pub["id"])
+        except KeyError:
+            logger.error("Article metadata missing field article_id")
+        except ValueError, TypeError:
+            logger.error(
+                "Article ID in metadata cannot be converted to integer. Value = %r",
+                pub["id"]
+            )
+    
+        # Check for empty list after checking if the service indicates downloads are available
+        download_list = pub.get("downloads")
+
+        if not isinstance(download_list, list) or not download_list or not article_id:
+            logger.error("Document %i: Downloads or ID metadata is not in expected format", article_id)
+            return None
+    
+        # Check the format of the downloads and hyperlinks lists
+        if not download_list[0] or not isinstance(download_list[0], dict):
+            logger.error("Article downloads list has unrecognized format")
+    
+        entry_links = download_list[0].get("links")
+        if not isinstance(entry_links, dict):
+            logger.error("Article links list has unrecognized format")
+    
+        # TODO: Validate that the document JSON object really has a parseable string value
+        entry_pdf_url = entry_links.get("pdf")
+        if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip():
+            logger.error("Article PDF URL has unrecognized format")
+    
+        filename = f"{article_id}.pdf"
+        if not filename:
+            logger.error("Article metadata has empty PDF filename")
+    
+        title = pub.get("title")
+        if not isinstance(title, str) or not title.strip():
+            logger.error("Article title missing text")
+    if article_id and entry_pdf_url and filename and title:
+        return (article_id, entry_pdf_url, filename, title)
+    else:
+        return None
+
+
+def download_files(client: httpx.Client, conn: sqlite3.Connection) -> None:
     """Read list of all files undownloaded files and download them."""
     logger.info("Beginning file downloads")
-    cursor.execute(
+    docs = conn.execute(
         "SELECT id, status, url, filename, title FROM articles_status WHERE status != ?",
         ("downloaded",),
-    )
-    docs = cursor.fetchall()
+    ).fetchall()
 
     download_count = 0
     failed_count = 0
-    for doc in docs:
-        if download_pdf(client, cursor, doc[0], doc[2], doc[3]):
+    for article_id, status, url, filename, _title in docs:
+        ok = download_pdf(client, article_id, url, filename)
+        if ok:
+            status = 'downloaded'
             download_count += 1
         else:
+            status = 'failed'
             failed_count += 1
+
+        with conn:
+            conn.execute("UPDATE articles_status SET status = ? WHERE id = ?", (status, article_id))
 
     logger.info("Downloading files complete")
     logger.info(
@@ -228,7 +205,7 @@ def download_files(client: httpx.Client, cursor: sqlite3.Cursor) -> None:
 
 
 def download_pdf(
-    client: httpx.Client, cursor: sqlite3.Cursor, article_id: int, url: str, filename: str
+    client: httpx.Client, article_id: int, url: str, filename: str
 ) -> bool:
     """Take article ID, url, and filename and download the PDF, update the status in the database."""
     logger.info("Downloading file ID: %i", article_id)
@@ -241,22 +218,14 @@ def download_pdf(
         with download_filepath.open("wb") as file:
             file.write(response.content)
 
-        cursor.execute(
-            "UPDATE articles_status SET status = ? WHERE id = ?", ("downloaded", article_id)
-        )
-
         logger.info("File ID: %i downloaded", article_id)
 
     except httpx.HTTPError:
-        cursor.execute("UPDATE articles_status SET status = ? WHERE id = ?", ("failed", article_id))
         logger.exception("File ID: %i download failed", article_id)
-
         return False
 
     except (OSError, PermissionError):
-        cursor.execute("UPDATE articles_status SET status = ? WHERE id = ?", ("failed", article_id))
         logger.exception("File ID: %i download failed due to system error", article_id)
-
         return False
 
     return True
@@ -411,6 +380,7 @@ def doc_search_lexical(retriever: bm25s.BM25, query: str, k: int) -> tuple[np.nd
 
 def main() -> None:
     logging.basicConfig(filename=DEBUG_LOG_FILENAME, encoding="utf-8", level=logging.DEBUG)
+    logger.info("\n************************\n" * 4)
 
     # Build download database
     init_download_db()
@@ -420,18 +390,18 @@ def main() -> None:
 
     # Populate the database with a list of available PDFs, then download them
     with httpx.Client(timeout=120.0) as client:
+        # Get a list of reports with availabel PDFS, save document IDs, URLs, etc.
+        get_metadata(client, sqlite3.connect(DOWNLOAD_DB_PATH))
+
         with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
-            with conn:
-                cursor = conn.cursor()
+            # Get a list of reports with availabel PDFS, save document IDs, URLs, etc.
+            #get_metadata(client, conn.cursor())
 
-                # Get a list of reports with availabel PDFS, save document IDs, URLs, etc.
-                get_metadata(client, cursor)
+            # Loop through all PDFs once and attempt to download
+            download_files(client, conn)
 
-                # Loop through all PDFs once and attempt to download
-                download_files(client, cursor)
-
-                # Create chunks by combining document metadata with extracted text
-                combined_chunks = extract_pdfs(cursor)
+            # Create chunks by combining document metadata with extracted text
+            combined_chunks = extract_pdfs(conn.cursor())
 
     # Build the index and save it, return the built index
     retriever = build_index(combined_chunks)
