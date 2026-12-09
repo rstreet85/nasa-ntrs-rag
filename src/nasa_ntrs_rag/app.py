@@ -11,7 +11,7 @@ import numpy as np
 import pymupdf
 import pymupdf4llm
 
-LOG_FILENAME = Path("test.log")
+DEBUG_LOG_FILENAME = Path("debug.log")
 DOWNLOAD_DB_PATH = Path("articles.db")
 DOWNLOAD_PATH = Path("pdf")
 INDEX_PATH = Path("ntrs_index")
@@ -410,7 +410,7 @@ def doc_search_lexical(retriever: bm25s.BM25, query: str, k: int) -> tuple[np.nd
 
 
 def main() -> None:
-    logging.basicConfig(filename=LOG_FILENAME, encoding="utf-8", level=logging.DEBUG)
+    logging.basicConfig(filename=DEBUG_LOG_FILENAME, encoding="utf-8", level=logging.DEBUG)
 
     # Build download database
     init_download_db()
