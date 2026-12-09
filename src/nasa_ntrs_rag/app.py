@@ -1,6 +1,7 @@
 import json
 import logging
 import sqlite3
+from collections import namedtuple
 from contextlib import closing
 from pathlib import Path
 from typing import TypedDict
@@ -117,58 +118,67 @@ def fetch_metadata(client: httpx.Client) -> None:
         return None
 
 
-def parse_publication(pub: dict) -> tuple:
+def parse_publication(pub: dict) -> namedtuple | None:
     """Parse the fields for a publication"""
     if not isinstance(pub, dict):
         logger.error("Document metadata is not in valid JSON format")
+        return None
     
     # Confirm that article has downloads and that download list is not empty
     if "downloadsAvailable" not in pub or "downloads" not in pub:
         logger.error("Document metadata missing download information")
+        return None
     
-    if pub["downloadsAvailable"]:
-        article_id, filename, title = None, None, None
+    if not pub.get("downloadsAvailable"):
+        return None
 
-        # Check that article has all relevant fields.
-        try:
-            article_id = int(pub["id"])
-        except KeyError:
-            logger.error("Article metadata missing field article_id")
-        except ValueError, TypeError:
-            logger.error(
-                "Article ID in metadata cannot be converted to integer. Value = %r",
-                pub["id"]
-            )
+    # Check that article has all relevant fields.
+    try:
+        article_id = int(pub["id"])
+    except (KeyError, ValueError, TypeError):
+        logger.error(
+            "Article ID in metadata cannot be converted to integer. Value = %r",
+            pub["id"]
+        )
+        return None
     
-        # Check for empty list after checking if the service indicates downloads are available
-        download_list = pub.get("downloads")
+    # Check for empty list after checking if the service indicates downloads are available
+    download_list = pub.get("downloads")
 
-        if not isinstance(download_list, list) or not download_list or not article_id:
-            logger.error("Document %i: Downloads or ID metadata is not in expected format", article_id)
-            return None
+    if not isinstance(download_list, list) or not download_list or not article_id:
+        logger.error("Document %i: Downloads or ID metadata is not in expected format", article_id)
+        return None
     
-        # Check the format of the downloads and hyperlinks lists
-        if not download_list[0] or not isinstance(download_list[0], dict):
-            logger.error("Article downloads list has unrecognized format")
+    # Check the format of the downloads and hyperlinks lists
+    if not download_list[0] or not isinstance(download_list[0], dict):
+        logger.error("Article downloads list has unrecognized format")
+        return None
     
-        entry_links = download_list[0].get("links")
-        if not isinstance(entry_links, dict):
-            logger.error("Article links list has unrecognized format")
+    entry_links = download_list[0].get("links")
+    if not isinstance(entry_links, dict):
+        logger.error("Article links list has unrecognized format")
+        return None
     
-        # TODO: Validate that the document JSON object really has a parseable string value
-        entry_pdf_url = entry_links.get("pdf")
-        if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip():
-            logger.error("Article PDF URL has unrecognized format")
+    # TODO: Validate that the document JSON object really has a parseable string value
+    entry_pdf_url = entry_links.get("pdf")
+    if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip():
+        logger.error("Article PDF URL has unrecognized format")
+        return None
     
-        filename = f"{article_id}.pdf"
-        if not filename:
-            logger.error("Article metadata has empty PDF filename")
+    filename = f"{article_id}.pdf"
+    if not filename:
+        logger.error("Article metadata has empty PDF filename")
+        return None
     
-        title = pub.get("title")
-        if not isinstance(title, str) or not title.strip():
-            logger.error("Article title missing text")
+    title = pub.get("title")
+    if not isinstance(title, str) or not title.strip():
+        logger.error("Article title missing text")
+        return None
+    
     if article_id and entry_pdf_url and filename and title:
-        return (article_id, entry_pdf_url, filename, title)
+        Publication = namedtuple('Publication', 'id url filename title')
+        return Publication(id=article_id, url=entry_pdf_url, filename=filename, title=title)
+        #return (article_id, entry_pdf_url, filename, title)
     else:
         return None
 
