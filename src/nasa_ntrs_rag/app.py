@@ -25,7 +25,7 @@ DOWNLOAD_DB_SCHEMA = """
         status TEXT NOT NULL,
         url TEXT NOT NULL,
         filename TEXT NOT NULL,
-        title TEXT NOT NULL
+        title TEXT
         );
     """
 METADATA_REQ_PARAMS = {
@@ -125,7 +125,7 @@ def parse_publication(pub: dict) -> namedtuple | None:
         logger.error("Document metadata is not in valid JSON format")
         return None
     
-    # Check that article has all relevant fields.
+    # Check that article has valid article ID.
     try:
         article_id = int(pub["id"])
     except (KeyError, ValueError, TypeError):
@@ -177,7 +177,7 @@ def parse_publication(pub: dict) -> namedtuple | None:
         logger.info("Article %i missing valid title text", article_id)
 
     # Return publication data as namedtuple after confirming non-empty values
-    if article_id and entry_pdf_url and filename and title:
+    if article_id and entry_pdf_url and filename:
         Publication = namedtuple('Publication', 'id url filename title')
         return Publication(id=article_id, url=entry_pdf_url, filename=filename, title=title)
     else:
