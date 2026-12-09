@@ -5,6 +5,7 @@ from collections import namedtuple
 from contextlib import closing
 from pathlib import Path
 from typing import TypedDict
+from urllib.parse import urlparse
 
 import bm25s
 import httpx
@@ -124,14 +125,6 @@ def parse_publication(pub: dict) -> namedtuple | None:
         logger.error("Document metadata is not in valid JSON format")
         return None
     
-    # Confirm that article has downloads and that download list is not empty
-    if "downloadsAvailable" not in pub or "downloads" not in pub:
-        logger.error("Document metadata missing download information")
-        return None
-    
-    if not pub.get("downloadsAvailable"):
-        return None
-
     # Check that article has all relevant fields.
     try:
         article_id = int(pub["id"])
@@ -141,12 +134,16 @@ def parse_publication(pub: dict) -> namedtuple | None:
             pub["id"]
         )
         return None
+
+    if not article_id:
+        logger.error("Unable to extract document ID from response")
+        return None
     
-    # Check for empty list after checking if the service indicates downloads are available
+    # Confirm that article has downloads and that download list is not empty
     download_list = pub.get("downloads")
 
-    if not isinstance(download_list, list) or not download_list or not article_id:
-        logger.error("Document %i: Downloads or ID metadata is not in expected format", article_id)
+    if not isinstance(download_list, list) or not download_list:
+        logger.error("Document %i: Downloads metadata is not in expected format or empty", article_id)
         return None
     
     # Check the format of the downloads and hyperlinks lists
@@ -159,9 +156,12 @@ def parse_publication(pub: dict) -> namedtuple | None:
         logger.error("Article links list has unrecognized format")
         return None
     
-    # TODO: Validate that the document JSON object really has a parseable string value
+    # Check the format of the PDF download URL
     entry_pdf_url = entry_links.get("pdf")
-    if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip():
+    url_path = urlparse(entry_pdf_url).path
+    logger.info("Article URL path: %s", url_path)
+    
+    if not isinstance(entry_pdf_url, str) or not entry_pdf_url.strip() or not url_path.startswith("/") or not url_path.endswith(".pdf"):
         logger.error("Article PDF URL has unrecognized format")
         return None
     
@@ -169,16 +169,17 @@ def parse_publication(pub: dict) -> namedtuple | None:
     if not filename:
         logger.error("Article metadata has empty PDF filename")
         return None
-    
+
+    # Check the title, set to None if no valid text found
     title = pub.get("title")
     if not isinstance(title, str) or not title.strip():
-        logger.error("Article title missing text")
-        return None
-    
+        title = None
+        logger.info("Article %i missing valid title text", article_id)
+
+    # Return publication data as namedtuple after confirming non-empty values
     if article_id and entry_pdf_url and filename and title:
         Publication = namedtuple('Publication', 'id url filename title')
         return Publication(id=article_id, url=entry_pdf_url, filename=filename, title=title)
-        #return (article_id, entry_pdf_url, filename, title)
     else:
         return None
 
