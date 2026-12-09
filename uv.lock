@@ -310,7 +310,6 @@ dependencies = [
     { name = "numpy" },
     { name = "pymupdf" },
     { name = "pymupdf4llm" },
-    { name = "pytest" },
 ]
 
 [package.dev-dependencies]
@@ -327,7 +326,6 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pymupdf", specifier = ">=1.28" },
     { name = "pymupdf4llm", specifier = ">=1.28.2" },
-    { name = "pytest", specifier = ">=9.1" },
 ]
 
 [package.metadata.requires-dev]
