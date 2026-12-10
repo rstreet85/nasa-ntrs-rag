@@ -1,9 +1,9 @@
 import json
 import logging
 import sqlite3
-from collections import namedtuple
 from contextlib import closing
 from pathlib import Path
+from typing import NamedTuple
 from typing import TypedDict
 from urllib.parse import urlparse
 
@@ -42,8 +42,6 @@ TEST_QUERIES = [
 ]
 K = 3
 
-logger = logging.getLogger(__name__)
-
 
 class Chunk(TypedDict):
     """Class to use a TypedDict to store chunk data."""
@@ -55,6 +53,16 @@ class Chunk(TypedDict):
     url: str
     text: str
 
+
+class Publication(NamedTuple):
+    id: int
+    url: str
+    filename: str
+    title: str | None
+
+
+logger = logging.getLogger(__name__)
+    
 
 def init_download_db() -> None:
     """Initialize the article database."""
@@ -81,7 +89,7 @@ def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
             rows)
     
     logger.info(
-        "Inserted %i files for download. Skipped %i files",
+        "Inserted %i files for download, skipped %i files",
         cursor.rowcount,
         len(rows) - cursor.rowcount,
     )
@@ -119,7 +127,7 @@ def fetch_metadata(client: httpx.Client) -> None:
         return None
 
 
-def parse_publication(pub: dict) -> namedtuple | None:
+def parse_publication(pub: dict) -> Publication | None:
     """Parse the fields for a publication"""
     if not isinstance(pub, dict):
         logger.error("Document metadata is not in valid JSON format")
@@ -178,8 +186,7 @@ def parse_publication(pub: dict) -> namedtuple | None:
 
     # Return publication data as namedtuple after confirming non-empty values
     if article_id and entry_pdf_url and filename:
-        Publication = namedtuple('Publication', 'id url filename title')
-        return Publication(id=article_id, url=entry_pdf_url, filename=filename, title=title)
+        return Publication(article_id, entry_pdf_url, filename, title)
     else:
         return None
 
@@ -405,8 +412,6 @@ def main() -> None:
         get_metadata(client, sqlite3.connect(DOWNLOAD_DB_PATH))
 
         with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
-            # Get a list of reports with availabel PDFS, save document IDs, URLs, etc.
-            #get_metadata(client, conn.cursor())
 
             # Loop through all PDFs once and attempt to download
             download_files(client, conn)
