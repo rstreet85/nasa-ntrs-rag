@@ -64,12 +64,12 @@ def mock_metadata_response():
 
 
 @pytest.fixture
-def mock_database():
+def mock_conn():
     """Fixture for in-memory database for article download status"""
     mock_conn = sqlite3.connect(":memory:")
     create_database(mock_conn)
-    cursor = mock_conn.cursor()
+    #cursor = mock_conn.cursor()
 
-    yield cursor
+    yield mock_conn
 
     mock_conn.close()
