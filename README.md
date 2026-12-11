@@ -9,6 +9,7 @@ After cloning and setting up your virtual environment, you can run with either
 The script will pull the metadata from the NTRS API, parse the response into individual document metadata, and begin downloading the PDFs from the appropriate URL. Once an attempt has been made to download the PDFs, the text from the downloaded files will be extracted, chunked, and indexed. The set of test questions will be queried seuqentially, and the output will show the k best answers after each question.
 
 **Terminal Output**  
+```  
 Query: What class receivers are DORIS satellites equipped with  
 Results:
 
@@ -27,7 +28,8 @@ Text:
 - 602 After July 2008, all the new DORIS satellites were equipped with DGXX- 
 
 - 603 class receivers that could track up to seven DORIS beacons, hence this  
-...
+...  
+```
 
 **File Output: run_results.json**
 ```json
