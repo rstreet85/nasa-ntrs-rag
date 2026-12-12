@@ -3,8 +3,7 @@ import logging
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import NamedTuple
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 from urllib.parse import urlparse
 
 import bm25s
@@ -76,7 +75,7 @@ def init_download_db() -> None:
 
 def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
     """Pulls and parses the metadata to build list of publications to download"""
-    logger.info("Beginning file downloads")
+    logger.info("File ingestion - downloading file metadata")
     pub_list = fetch_metadata(client)
     rows = [row for pub in pub_list if (row := parse_publication(pub))]
 
@@ -90,7 +89,7 @@ def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
             rows)
     
     logger.info(
-        "Inserted %i files for download, skipped %i files",
+        "File ingestion - inserted metadata for %i files, skipped %i files in the reponse",
         cursor.rowcount,
         len(rows) - cursor.rowcount,
     )
@@ -179,7 +178,7 @@ def parse_publication(pub: dict) -> Publication | None:
     entry_pdf_url = entry_links.get("pdf")
     if entry_pdf_url and isinstance(entry_pdf_url, str):
         url_path = urlparse(entry_pdf_url).path
-        logger.info("Article URL path: %s", url_path)
+        logger.info("Document %s metadata parsed - URL path: %s", article_id, url_path)
     else:
         logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
         return None
@@ -208,7 +207,7 @@ def parse_publication(pub: dict) -> Publication | None:
 
 def download_files(client: httpx.Client, conn: sqlite3.Connection) -> None:
     """Read list of all files undownloaded files and download them."""
-    logger.info("Beginning file downloads")
+    logger.info("File ingestion - beginning file downloads")
     docs = conn.execute(
         "SELECT id, status, url, filename, title FROM articles_status WHERE status != ?",
         ("downloaded",),
@@ -228,7 +227,7 @@ def download_files(client: httpx.Client, conn: sqlite3.Connection) -> None:
         with conn:
             conn.execute("UPDATE articles_status SET status = ? WHERE id = ?", (status, article_id))
 
-    logger.info("Downloading files complete")
+    logger.info("File ingestion - downloading files complete")
     logger.info(
         "%i total files. Downloaded %i files, failed to download %i files",
         download_count + failed_count,
@@ -241,7 +240,7 @@ def download_pdf(
     client: httpx.Client, article_id: int, url: str, filename: str
 ) -> bool:
     """Take article ID, url, and filename and download the PDF, update the status in the database."""
-    logger.info("Downloading file ID: %i", article_id)
+    logger.info("File ingestion - downloading file %i", article_id)
 
     try:
         response = client.get(f"{NTRS_URL}{url}", follow_redirects=True)
@@ -251,16 +250,16 @@ def download_pdf(
         with download_filepath.open("wb") as file:
             file.write(response.content)
 
-        logger.info("File ID: %i downloaded", article_id)
+        logger.info("File ingestion - file ID: %i downloaded", article_id)
 
     except httpx.HTTPError as exc:
-        logger.exception("PDF download failed - HTTP error %s when downloading file for article %i",
+        logger.exception("File ingestion - PDF download failed. HTTP error %s when downloading file for article %i",
                         exc.response.status_code, article_id
                         )
         return False
 
     except (OSError, PermissionError):
-        logger.exception("PDF download failed - system error when downloading %i", article_id)
+        logger.exception("File ingestion - PDF download failed. System error when downloading %i", article_id)
         return False
 
     return True
@@ -282,7 +281,7 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
         ("downloaded",),
     )
     saved_docs = cursor.fetchall()
-    logger.info("Attempting to extract chunks from %i PDFs", len(saved_docs))
+    logger.info("Text chunking - attempting to chunk %i PDFs", len(saved_docs))
 
     # Individual document extraction
     for document in saved_docs:
@@ -293,7 +292,7 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
             filepath = DOWNLOAD_PATH / document[3]
             raw_chunks = pymupdf4llm.to_markdown(filepath, page_chunks=True, use_ocr=False)
 
-            logger.info("Extracting chunks from document ID: %i", document[0])
+            logger.info("Text chunking - extracting chunks from document ID: %i", document[0])
         except OSError:
             failed_count += 1
             logger.exception("Text extraction failed - unable to access document %i", document[0])
@@ -358,26 +357,25 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
                     }
                 )
             else:
-                logger.error("Chunking failed - chunk %s has blank or unusable text.", raw_chunk_id)
+                logger.error("Text chunking error - chunk %s has blank or unusable text.", raw_chunk_id)
 
         if document_chunks:
             extracted_count += 1
             total_chunk_count += len(document_chunks)
             combined_chunks.extend(document_chunks)
 
-            logger.info("Added chunks from document ID: %i", document[0])
+            logger.info("Text chunking - added chunks from document ID: %i", document[0])
         else:
             empty_doc_count += 1
-            logger.error("Chunking failed - unable to add chunks from document %i", document[0])
+            logger.error("Text chunking error - unable to add chunks from document %i", document[0])
 
-    logger.info("Attempted to extract text from %i documents", attempted_doc_count)
     logger.info(
-        "Extracted text from %i documents, %i documents were blank, %i documents failed extraction",
+        "Text extraction - extracted text from %i documents, %i documents were blank, %i documents failed extraction",
         extracted_count,
         empty_doc_count,
         failed_count,
     )
-    logger.info("Extracted a total of %i chunks from documents", total_chunk_count)
+    logger.info("Text chunking - extracted a total of %i chunks from documents", total_chunk_count)
     return combined_chunks
 
 
