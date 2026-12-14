@@ -89,13 +89,13 @@ def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
             rows)
     
     logger.info(
-        "File ingestion - inserted metadata for %i files, skipped %i files in the reponse",
+        "File ingestion - inserted metadata for %i files, skipped %i files in the response",
         cursor.rowcount,
         len(rows) - cursor.rowcount,
     )
 
 
-def fetch_metadata(client: httpx.Client) -> None:
+def fetch_metadata(client: httpx.Client) -> list[dict]:
     """Pull the metadata for all publications matching the subject matter from the NTRS endpoint"""
     try:
         response = client.post(NTRS_PUBSEARCH_URL, json=METADATA_REQ_PARAMS)
@@ -105,7 +105,7 @@ def fetch_metadata(client: httpx.Client) -> None:
         try:
             metadata_payload = response.json()
         except ValueError as exc:
-            raise RuntimeError("Service metadata request failed - metadata response is invalid JSON: ") from exc
+            raise RuntimeError("Service metadata request failed - metadata response is invalid JSON") from exc
     
         if not isinstance(metadata_payload, dict):
             raise RuntimeError("Service metadata request failed - metadata response of incorrect type")
@@ -118,13 +118,11 @@ def fetch_metadata(client: httpx.Client) -> None:
         # Parse results if valid JSON is received
         pub_list = metadata_payload["results"]
         logger.info("Service  metadata response received, %i articles found", len(pub_list))
+        
         return pub_list
     
     except httpx.HTTPStatusError as exc:
-        logger.exception(
-            "Service metadata request failed - HTTP error %s when requesting metadata", exc.response.status_code
-        )
-        return None
+        raise RuntimeError("Service metadata request failed - HTTP error when requesting metadata") from exc
 
 
 def parse_publication(pub: dict) -> Publication | None:

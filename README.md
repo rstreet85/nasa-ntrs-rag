@@ -6,7 +6,7 @@ Experimental retrieval augmented generation system built on NASA's NTRS collecti
 **Warning**: argparse is not yet implemented, so the script runs as a monolith currently.  
 After cloning and setting up your virtual environment, you can run with either  
 `py src/nasa_ntrs_rag/app.py ` or `nasa-ntrs-rag`  
-The script will pull the metadata from the NTRS API, parse the response into individual document metadata, and begin downloading the PDFs from the appropriate URL. Once an attempt has been made to download the PDFs, the text from the downloaded files will be extracted, chunked, and indexed. The set of test questions will be queried seuqentially, and the output will show the k best answers after each question.
+The script will pull the metadata from the NTRS API, parse the response into individual document metadata, and begin downloading the PDFs from the appropriate URL. Once an attempt has been made to download the PDFs, the text from the downloaded files will be extracted, chunked, and indexed. The set of test questions will be queried sequentially, and the output will show the k best answers after each question.
 
 **Terminal Output**  
 ```  
