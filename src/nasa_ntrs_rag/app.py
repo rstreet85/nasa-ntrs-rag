@@ -118,7 +118,7 @@ def fetch_metadata(client: httpx.Client) -> list[dict]:
         # Parse results if valid JSON is received
         pub_list = metadata_payload["results"]
         logger.info("Service  metadata response received, %i articles found", len(pub_list))
-        
+
         return pub_list
     
     except httpx.HTTPStatusError as exc:
@@ -250,10 +250,15 @@ def download_pdf(
 
         logger.info("File ingestion - file ID: %i downloaded", article_id)
 
-    except httpx.HTTPError as exc:
-        logger.exception("File ingestion - PDF download failed. HTTP error %s when downloading file for article %i",
-                        exc.response.status_code, article_id
+    except httpx.HTTPStatusError as exc:
+        logger.exception("File ingestion - PDF download failed for article %i. HTTP status %s when downloading file",
+                        article_id,
+                        exc.response.status_code
                         )
+        return False
+
+    except httpx.RequestError:
+        logger.exception("File ingestion - PDF download failed for article %i due to request error", article_id)
         return False
 
     except (OSError, PermissionError):
