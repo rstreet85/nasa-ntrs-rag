@@ -16,7 +16,7 @@ def create_database(conn: sqlite3.Connection) -> None:
         status TEXT NOT NULL,
         url TEXT NOT NULL,
         filename TEXT NOT NULL,
-        title TEXT NOT NULL
+        title TEXT
         );
     """)
     return
