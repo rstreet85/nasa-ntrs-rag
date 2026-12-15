@@ -162,36 +162,43 @@ def parse_publication(pub: dict) -> Publication | None:
         logger.error("Document metadata parsing failed - document %i has empty or invalid download metadata", article_id)
         return None
     
-    # Check the format of the downloads and hyperlinks lists
+    # Validate the list of downloads returned by the service
     if not download_list[0] or not isinstance(download_list[0], dict):
         logger.error("Document metadata parsing failed - document %i has invalid downloads list", article_id)
         return None
     
     entry_links = download_list[0].get("links")
+
     if not isinstance(entry_links, dict):
         logger.error("Document metadata parsing failed - document %i has invalid download links list", article_id)
         return None
     
-    # Check the format of the PDF download URL
+    # Validate URL returned by the service
     entry_pdf_url = entry_links.get("pdf")
+
+    # Check that URL is not None and is type string
     if entry_pdf_url and isinstance(entry_pdf_url, str):
         url_path = urlparse(entry_pdf_url).path
         logger.info("Document %s metadata parsed - URL path: %s", article_id, url_path)
     else:
         logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
         return None
-    
-    if not entry_pdf_url.strip() or not url_path.startswith("/") or not url_path.endswith(".pdf"):
+
+    # Check that URL is correct relative path and file extension
+    if not entry_pdf_url.strip() or not url_path.startswith(f"/api/citations/{article_id}") or not url_path.endswith(".pdf"):
         logger.error("Document metadata parsing failed - document %i has invalid PDF URL", article_id)
         return None
     
     filename = f"{article_id}.pdf"
+
+    # Check that the local filename is not None
     if not filename:
         logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
         return None
 
     # Check the title, set to None if no valid text found
     title = pub.get("title")
+
     if not isinstance(title, str) or not title.strip():
         title = None
         logger.info("Document metadata parsing failed - document %i has empty or invalid title text", article_id)
