@@ -39,6 +39,12 @@ TEST_QUERIES = [
     "Where is the DSS-25 station located",
     "What is the role of polyvinyl alcohol in Bi electroplating",
 ]
+URL_FIELDS = [
+    "",
+    "api",
+    "citations",
+    "downloads"
+]
 K = 3
 
 
@@ -184,8 +190,13 @@ def parse_publication(pub: dict) -> Publication | None:
         logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
         return None
 
+    url_split = url_path.split("/")
+    '''for field in url_split:
+        logger.info("Document URL field: %s", field)'''
+
     # Check that URL is correct relative path and file extension
-    if not entry_pdf_url.strip() or not url_path.startswith(f"/api/citations/{article_id}") or not url_path.endswith(".pdf"):
+    #if not entry_pdf_url.strip() or not url_path.startswith(f"/api/citations/{article_id}") or not url_path.endswith(".pdf"):
+    if not entry_pdf_url.strip() or url_split[1] != URL_FIELDS[1] or url_split[2] != URL_FIELDS[2] or url_split[4] != URL_FIELDS[3] or not url_path.endswith(".pdf"):
         logger.error("Document metadata parsing failed - document %i has invalid PDF URL", article_id)
         return None
     
@@ -339,14 +350,15 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
             logger.exception("Text extraction failed - unexpected exception while reading document %i", document[0])
             continue
 
-        # Add chunks and accompanying metadata to list of combined chunks
-        if not raw_chunks:
+        # Validate if raw chunks are not empty and valid list
+        if not raw_chunks or not isinstance(raw_chunks, list):
             empty_doc_count += 1
-            logger.error("Text extraction failed - no chunks returned for document %i", document[0])
+            logger.error("Text extraction failed - no valid chunks returned for document %i", document[0])
             continue
 
         document_chunks = []
         for chunk_number, chunk in enumerate(raw_chunks):
+            
             # Additional chunk validation logic goes here
             raw_chunk_id = f"{document[0]}-{chunk_number}"
 
@@ -361,6 +373,7 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
             chunk_metadata = chunk.get("metadata")
             metadata_page = chunk_metadata.get("page_number")
 
+            # Validate chunk page number
             if not isinstance(metadata_page, int) or isinstance(metadata_page, bool) or int(metadata_page) <= 0:
                 logger.error("Chunking failed - chunk %s metadata has invalid page number", raw_chunk_id)
                 continue
