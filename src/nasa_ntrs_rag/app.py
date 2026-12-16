@@ -48,7 +48,7 @@ class Chunk(TypedDict):
     chunk_id: str
     document_id: int
     page_number: int
-    title: str
+    title: str | None
     url: str
     text: str
 
@@ -140,16 +140,16 @@ def parse_publication(pub: dict) -> Publication | None:
 
     try:
         article_id = int(metadata_id)
-    except (ValueError):
+    except ValueError:
         logger.error(
             "Document metadata parsing failed - document ID in metadata cannot be converted to integer. Value = %r",
             pub["id"]
         )
         return None
 
-    if not article_id:
+    '''if not article_id:
         logger.error("Document metadata parsing failed - found blank document ID in metadata")
-        return None
+        return None'''
 
     if article_id <= 0:
         logger.error("Document metadata parsing failed - document ID must be positive")
