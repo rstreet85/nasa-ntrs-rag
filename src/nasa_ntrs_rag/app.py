@@ -79,26 +79,27 @@ def init_download_db() -> None:
             logger.info("Downloads database initialized")
 
 
-def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
+def get_metadata(client: httpx.Client) -> None:
     """Pulls and parses the metadata to build list of publications to download"""
     logger.info("File ingestion - downloading file metadata")
     pub_list = fetch_metadata(client)
     rows = [row for pub in pub_list if (row := parse_publication(pub))]
 
-    with conn:
-        cursor = conn.executemany(
-            '''
-            INSERT INTO articles_status (id, status, url, filename, title)
-            VALUES (?, 'pending', ?, ?, ?)
-            ON CONFLICT(id) DO NOTHING
-            ''',
-            rows)
+    with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
+        with conn:
+            cursor = conn.executemany(
+                '''
+                INSERT INTO articles_status (id, status, url, filename, title)
+                VALUES (?, 'pending', ?, ?, ?)
+                ON CONFLICT(id) DO NOTHING
+                ''',
+                rows)
     
-    logger.info(
-        "File ingestion - inserted metadata for %i files, skipped %i files in the response",
-        cursor.rowcount,
-        len(rows) - cursor.rowcount,
-    )
+        logger.info(
+            "File ingestion - inserted metadata for %i files, skipped %i files in the response",
+            cursor.rowcount,
+            len(rows) - cursor.rowcount,
+        )
 
 
 def fetch_metadata(client: httpx.Client) -> list[dict]:
@@ -459,7 +460,7 @@ def main() -> None:
     # Populate the database with a list of available PDFs, then download them
     with httpx.Client(timeout=120.0) as client:
         # Get a list of reports with availabel PDFS, save document IDs, URLs, etc.
-        get_metadata(client, sqlite3.connect(DOWNLOAD_DB_PATH))
+        get_metadata(client)
 
         with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
 
