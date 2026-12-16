@@ -252,10 +252,21 @@ def download_pdf(
         response.raise_for_status()
 
         download_filepath = DOWNLOAD_PATH / filename
+
+        # Write file
         with download_filepath.open("wb") as file:
             file.write(response.content)
 
-        logger.info("File ingestion - file ID: %i downloaded", article_id)
+        # Read header to verify PDF file type
+        with download_filepath.open("rb") as file:
+            header = file.read(16)
+
+            if header.startswith(b"%PDF-"):
+                logger.info("File ingestion - file ID: %i downloaded", article_id)
+            else:
+                logger.exception("File ingestion - article %i file is not file type PDF",
+                        article_id)
+                return False
 
     except httpx.HTTPStatusError as exc:
         logger.exception("File ingestion - PDF download failed for article %i. HTTP status %s when downloading file",
