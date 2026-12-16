@@ -359,9 +359,10 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
                 continue
 
             chunk_metadata = chunk.get("metadata")
+            metadata_page = chunk_metadata.get("page_number")
 
-            if not isinstance(chunk_metadata.get("page_number"), int):
-                logger.error("Chunking failed - chunk %s metadata missing page number", raw_chunk_id)
+            if not isinstance(metadata_page, int) or isinstance(metadata_page, bool) or int(metadata_page) <= 0:
+                logger.error("Chunking failed - chunk %s metadata has invalid page number", raw_chunk_id)
                 continue
 
             chunk_text = chunk.get("text")
