@@ -43,7 +43,7 @@ def test_queries() -> list:
 
 # TODO: Replace this with a factory that returns variations of the expected response
 @pytest.fixture
-def mock_metadata_response():
+def mock_metadata_client():
     """Fixture to return the expected JSON response. NOTE: This will be replaced by a fixture factory"""
     # Reading saved response body JSON from file
     response_path = Path(__file__).parent / "fixtures" / "ntrs_metadata_response.json"
@@ -53,14 +53,43 @@ def mock_metadata_response():
 
     # Creating request handler and mock transport with body
     def handle_request(request: httpx.Request):
+
         # If headers are needed in the future, they can go here
         return httpx.Response(
-            status_code=200, headers={"content-type": "application/json"}, json=response_json
+            status_code=200,
+            headers={"content-type": "application/json"},
+            json=response_json
         )
 
     mock_transport = httpx.MockTransport(handle_request)
+
     with httpx.Client(transport=mock_transport) as mock_client:
         yield mock_client
+
+
+@pytest.fixture
+def mock_metadata_client_factory():
+    """Return one of a collection of test JSON responses"""
+    def _create_client(filename: str):
+
+        response_path = Path(__file__).parent / "fixtures" / filename
+
+        with open(response_path, encoding="utf-8") as file:
+            response_json = json.load(file)
+
+        def handle_request(request: httpx.Request):
+
+            return httpx.Response(
+                status_code=200,
+                headers={"content-type": "application/json"},
+                json=response_json
+            )
+        
+        return httpx.Client(
+            transport=httpx.MockTransport(handle_request)
+        )
+
+    return _create_client
 
 
 @pytest.fixture
@@ -68,7 +97,6 @@ def mock_conn():
     """Fixture for in-memory database for article download status"""
     mock_conn = sqlite3.connect(":memory:")
     create_database(mock_conn)
-    #cursor = mock_conn.cursor()
 
     yield mock_conn
 
