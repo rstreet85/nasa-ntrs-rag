@@ -268,7 +268,7 @@ def download_pdf(
         logger.exception("File ingestion - PDF download failed for article %i due to request error", article_id)
         return False
 
-    except (OSError, PermissionError):
+    except OSError:
         logger.exception("File ingestion - PDF download failed. System error when downloading %i", article_id)
         return False
 
