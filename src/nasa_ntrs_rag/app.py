@@ -39,12 +39,7 @@ TEST_QUERIES = [
     "Where is the DSS-25 station located",
     "What is the role of polyvinyl alcohol in Bi electroplating",
 ]
-URL_FIELDS = [
-    "",
-    "api",
-    "citations",
-    "downloads"
-]
+URL_FIELDS = ["", "api", "citations", "downloads"]
 K = 3
 
 
@@ -61,6 +56,7 @@ class Chunk(TypedDict):
 
 class Publication(NamedTuple):
     """Class to use a NamedTuple to store publication metadata"""
+
     id: int
     url: str
     filename: str
@@ -68,7 +64,7 @@ class Publication(NamedTuple):
 
 
 logger = logging.getLogger(__name__)
-    
+
 
 def init_download_db() -> None:
     """Initialize the article database."""
@@ -87,13 +83,14 @@ def get_metadata(client: httpx.Client, conn: sqlite3.Connection) -> None:
 
     with conn:
         cursor = conn.executemany(
-            '''
+            """
             INSERT INTO articles_status (id, status, url, filename, title)
             VALUES (?, 'pending', ?, ?, ?)
             ON CONFLICT(id) DO NOTHING
-            ''',
-            rows)
-    
+            """,
+            rows,
+        )
+
     logger.info(
         "File ingestion - inserted metadata for %i files, skipped %i files in the response",
         cursor.rowcount,
@@ -106,29 +103,37 @@ def fetch_metadata(client: httpx.Client) -> list[dict]:
     try:
         response = client.post(NTRS_PUBSEARCH_URL, json=METADATA_REQ_PARAMS)
         response.raise_for_status()
-    
+
         # Validate JSON from NTRS metadata service here
         try:
             metadata_payload = response.json()
         except ValueError as exc:
-            raise RuntimeError("Service metadata request failed - metadata response is invalid JSON") from exc
-    
+            raise RuntimeError(
+                "Service metadata request failed - metadata response is invalid JSON"
+            ) from exc
+
         if not isinstance(metadata_payload, dict):
-            raise RuntimeError("Service metadata request failed - metadata response of incorrect type")
-    
+            raise RuntimeError(
+                "Service metadata request failed - metadata response of incorrect type"
+            )
+
         if "results" not in metadata_payload or not isinstance(
             metadata_payload.get("results"), list
         ):
-            raise RuntimeError("Service metadata request failed - metadata response missing valid results list")
-    
+            raise RuntimeError(
+                "Service metadata request failed - metadata response missing valid results list"
+            )
+
         # Parse results if valid JSON is received
         pub_list = metadata_payload["results"]
         logger.info("Service  metadata response received, %i articles found", len(pub_list))
 
         return pub_list
-    
+
     except httpx.HTTPStatusError as exc:
-        raise RuntimeError("Service metadata request failed - HTTP error when requesting metadata") from exc
+        raise RuntimeError(
+            "Service metadata request failed - HTTP error when requesting metadata"
+        ) from exc
 
 
 def parse_publication(pub: dict) -> Publication | None:
@@ -136,7 +141,7 @@ def parse_publication(pub: dict) -> Publication | None:
     if not isinstance(pub, dict):
         logger.error("Document metadata parsing failed - document metadata is invalid JSON")
         return None
-    
+
     # Check that article has valid article ID.
     metadata_id = pub.get("id")
 
@@ -149,32 +154,40 @@ def parse_publication(pub: dict) -> Publication | None:
     except ValueError:
         logger.error(
             "Document metadata parsing failed - document ID in metadata cannot be converted to integer. Value = %r",
-            pub["id"]
+            pub["id"],
         )
         return None
 
     if article_id <= 0:
         logger.error("Document metadata parsing failed - document ID must be positive")
         return None
-    
+
     # Confirm that article has downloads and that download list is not empty
     download_list = pub.get("downloads")
 
     if not isinstance(download_list, list) or not download_list:
-        logger.error("Document metadata parsing failed - document %i has empty or invalid download metadata", article_id)
+        logger.error(
+            "Document metadata parsing failed - document %i has empty or invalid download metadata",
+            article_id,
+        )
         return None
-    
+
     # Validate the list of downloads returned by the service
     if not download_list[0] or not isinstance(download_list[0], dict):
-        logger.error("Document metadata parsing failed - document %i has invalid downloads list", article_id)
+        logger.error(
+            "Document metadata parsing failed - document %i has invalid downloads list", article_id
+        )
         return None
-    
+
     entry_links = download_list[0].get("links")
 
     if not isinstance(entry_links, dict):
-        logger.error("Document metadata parsing failed - document %i has invalid download links list", article_id)
+        logger.error(
+            "Document metadata parsing failed - document %i has invalid download links list",
+            article_id,
+        )
         return None
-    
+
     # Validate URL returned by the service
     entry_pdf_url = entry_links.get("pdf")
 
@@ -183,22 +196,36 @@ def parse_publication(pub: dict) -> Publication | None:
         url_path = urlparse(entry_pdf_url).path
         logger.info("Document %s metadata parsed - URL path: %s", article_id, url_path)
     else:
-        logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
+        logger.error(
+            "Document metadata parsing failed - document %i has empty or invalid PDF URL",
+            article_id,
+        )
         return None
 
     url_split = url_path.split("/")
 
     # Check that URL is correct relative path and file extension
-    #if not entry_pdf_url.strip() or not url_path.startswith(f"/api/citations/{article_id}") or not url_path.endswith(".pdf"):
-    if not entry_pdf_url.strip() or url_split[1] != URL_FIELDS[1] or url_split[2] != URL_FIELDS[2] or url_split[4] != URL_FIELDS[3] or not url_path.endswith(".pdf"):
-        logger.error("Document metadata parsing failed - document %i has invalid PDF URL", article_id)
+    # if not entry_pdf_url.strip() or not url_path.startswith(f"/api/citations/{article_id}") or not url_path.endswith(".pdf"):
+    if (
+        not entry_pdf_url.strip()
+        or url_split[1] != URL_FIELDS[1]
+        or url_split[2] != URL_FIELDS[2]
+        or url_split[4] != URL_FIELDS[3]
+        or not url_path.endswith(".pdf")
+    ):
+        logger.error(
+            "Document metadata parsing failed - document %i has invalid PDF URL", article_id
+        )
         return None
-    
+
     filename = f"{article_id}.pdf"
 
     # Check that the local filename is not None
     if not filename:
-        logger.error("Document metadata parsing failed - document %i has empty or invalid PDF URL", article_id)
+        logger.error(
+            "Document metadata parsing failed - document %i has empty or invalid PDF URL",
+            article_id,
+        )
         return None
 
     # Check the title, set to None if no valid text found
@@ -206,7 +233,10 @@ def parse_publication(pub: dict) -> Publication | None:
 
     if not isinstance(title, str) or not title.strip():
         title = None
-        logger.info("Document metadata parsing failed - document %i has empty or invalid title text", article_id)
+        logger.info(
+            "Document metadata parsing failed - document %i has empty or invalid title text",
+            article_id,
+        )
 
     # Return publication data as NamedTuple after confirming non-empty values
     if article_id and entry_pdf_url and filename:
@@ -228,10 +258,10 @@ def download_files(client: httpx.Client, conn: sqlite3.Connection) -> None:
     for article_id, status, url, filename, _title in docs:
         ok = download_pdf(client, article_id, url, filename)
         if ok:
-            status = 'downloaded'
+            status = "downloaded"
             download_count += 1
         else:
-            status = 'failed'
+            status = "failed"
             failed_count += 1
 
         with conn:
@@ -246,9 +276,7 @@ def download_files(client: httpx.Client, conn: sqlite3.Connection) -> None:
     )
 
 
-def download_pdf(
-    client: httpx.Client, article_id: int, url: str, filename: str
-) -> bool:
+def download_pdf(client: httpx.Client, article_id: int, url: str, filename: str) -> bool:
     """Take article ID, url, and filename and download the PDF, update the status in the database."""
     logger.info("File ingestion - downloading file %i", article_id)
 
@@ -269,23 +297,29 @@ def download_pdf(
             if header.startswith(b"%PDF-"):
                 logger.info("File ingestion - file ID: %i downloaded", article_id)
             else:
-                logger.exception("File ingestion - article %i file is not file type PDF",
-                        article_id)
+                logger.exception(
+                    "File ingestion - article %i file is not file type PDF", article_id
+                )
                 return False
 
     except httpx.HTTPStatusError as exc:
-        logger.exception("File ingestion - PDF download failed for article %i. HTTP status %s when downloading file",
-                        article_id,
-                        exc.response.status_code
-                        )
+        logger.exception(
+            "File ingestion - PDF download failed for article %i. HTTP status %s when downloading file",
+            article_id,
+            exc.response.status_code,
+        )
         return False
 
     except httpx.RequestError:
-        logger.exception("File ingestion - PDF download failed for article %i due to request error", article_id)
+        logger.exception(
+            "File ingestion - PDF download failed for article %i due to request error", article_id
+        )
         return False
 
     except OSError:
-        logger.exception("File ingestion - PDF download failed. System error when downloading %i", article_id)
+        logger.exception(
+            "File ingestion - PDF download failed. System error when downloading %i", article_id
+        )
         return False
 
     return True
@@ -337,22 +371,29 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
             continue
         except TypeError:
             failed_count += 1
-            logger.exception("Text extraction failed - unable to read document %i, it could be encrypted", document[0])
+            logger.exception(
+                "Text extraction failed - unable to read document %i, it could be encrypted",
+                document[0],
+            )
             continue
         except Exception:
             failed_count += 1
-            logger.exception("Text extraction failed - unexpected exception while reading document %i", document[0])
+            logger.exception(
+                "Text extraction failed - unexpected exception while reading document %i",
+                document[0],
+            )
             continue
 
         # Validate if raw chunks are not empty and valid list
         if not raw_chunks or not isinstance(raw_chunks, list):
             empty_doc_count += 1
-            logger.error("Text extraction failed - no valid chunks returned for document %i", document[0])
+            logger.error(
+                "Text extraction failed - no valid chunks returned for document %i", document[0]
+            )
             continue
 
         document_chunks = []
         for chunk_number, chunk in enumerate(raw_chunks):
-            
             # Additional chunk validation logic goes here
             raw_chunk_id = f"{document[0]}-{chunk_number}"
 
@@ -361,15 +402,23 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
                 continue
 
             if not isinstance(chunk.get("metadata"), dict):
-                logger.error("Chunking failed - chunk %s has blank or malformed metadata", raw_chunk_id)
+                logger.error(
+                    "Chunking failed - chunk %s has blank or malformed metadata", raw_chunk_id
+                )
                 continue
 
             chunk_metadata = chunk.get("metadata")
             metadata_page = chunk_metadata.get("page_number")
 
             # Validate chunk page number
-            if not isinstance(metadata_page, int) or isinstance(metadata_page, bool) or int(metadata_page) <= 0:
-                logger.error("Chunking failed - chunk %s metadata has invalid page number", raw_chunk_id)
+            if (
+                not isinstance(metadata_page, int)
+                or isinstance(metadata_page, bool)
+                or int(metadata_page) <= 0
+            ):
+                logger.error(
+                    "Chunking failed - chunk %s metadata has invalid page number", raw_chunk_id
+                )
                 continue
 
             chunk_text = chunk.get("text")
@@ -386,7 +435,9 @@ def extract_pdfs(cursor: sqlite3.Cursor) -> list[Chunk]:
                     }
                 )
             else:
-                logger.error("Text chunking error - chunk %s has blank or unusable text.", raw_chunk_id)
+                logger.error(
+                    "Text chunking error - chunk %s has blank or unusable text.", raw_chunk_id
+                )
 
         if document_chunks:
             extracted_count += 1
@@ -452,7 +503,6 @@ def main() -> None:
 
     # Populate the database with a list of available PDFs, then download them
     with httpx.Client(timeout=120.0) as client:
-
         with closing(sqlite3.connect(DOWNLOAD_DB_PATH)) as conn:
             # Get a list of reports with available PDFS, save document IDs, URLs, etc.
             get_metadata(client, conn)

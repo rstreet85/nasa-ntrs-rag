@@ -56,9 +56,7 @@ def mock_metadata_client():
 
         # If headers are needed in the future, they can go here
         return httpx.Response(
-            status_code=200,
-            headers={"content-type": "application/json"},
-            json=response_json
+            status_code=200, headers={"content-type": "application/json"}, json=response_json
         )
 
     mock_transport = httpx.MockTransport(handle_request)
@@ -70,6 +68,7 @@ def mock_metadata_client():
 @pytest.fixture
 def mock_metadata_client_factory():
     """Return one of a collection of test JSON responses"""
+
     def _create_client(filename: str):
 
         response_path = Path(__file__).parent / "fixtures" / filename
@@ -80,14 +79,10 @@ def mock_metadata_client_factory():
         def handle_request(request: httpx.Request):
 
             return httpx.Response(
-                status_code=200,
-                headers={"content-type": "application/json"},
-                json=response_json
+                status_code=200, headers={"content-type": "application/json"}, json=response_json
             )
-        
-        return httpx.Client(
-            transport=httpx.MockTransport(handle_request)
-        )
+
+        return httpx.Client(transport=httpx.MockTransport(handle_request))
 
     return _create_client
 

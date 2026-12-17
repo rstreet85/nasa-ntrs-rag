@@ -5,9 +5,7 @@ import httpx
 from nasa_ntrs_rag.app import get_metadata
 
 
-def test_metadata_from_response(
-    mock_metadata_client: httpx.Client, mock_conn: sqlite3.Connection
-):
+def test_metadata_from_response(mock_metadata_client: httpx.Client, mock_conn: sqlite3.Connection):
     """Test that metadata ingestion works for the expected response and returns the expected number of results"""
     get_metadata(mock_metadata_client, mock_conn)
     mock_cursor = mock_conn.cursor()
